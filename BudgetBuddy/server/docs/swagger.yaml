@@ -1,0 +1,203 @@
+openapi: 3.0.3
+info:
+  title: BudgetBuddy API
+  version: 1.0.0
+  description: Secure, user-isolated personal finance API.
+servers:
+  - url: /api/v1
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Error:
+      type: object
+      properties:
+        error: { type: string }
+    Transaction:
+      type: object
+      required: [type, amountMinor, currency, category, date]
+      properties:
+        _id: { type: string }
+        type: { type: string, enum: [income, expense] }
+        amountMinor: { type: integer, minimum: 1 }
+        currency: { type: string, minLength: 3, maxLength: 3 }
+        category: { type: string }
+        description: { type: string }
+        date: { type: string, format: date-time }
+    Budget:
+      type: object
+      required: [category, limitMinor, period, startDate]
+      properties:
+        category: { type: string }
+        limitMinor: { type: integer, minimum: 1 }
+        period: { type: string, enum: [monthly, weekly] }
+        startDate: { type: string, format: date-time }
+        alertThresholdPercent: { type: integer, minimum: 1, maximum: 100 }
+    Goal:
+      type: object
+      required: [name, targetMinor, targetDate, type]
+      properties:
+        name: { type: string }
+        targetMinor: { type: integer, minimum: 1 }
+        savedMinor: { type: integer, minimum: 0 }
+        targetDate: { type: string, format: date-time }
+        type: { type: string, enum: [emergency, debt, purchase] }
+paths:
+  /auth/signup:
+    post:
+      tags: [Authentication]
+      summary: Create an account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, minLength: 12 }
+                displayName: { type: string }
+      responses:
+        "201": { description: Account created }
+        "400": { description: Invalid request, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /auth/login:
+    post:
+      tags: [Authentication]
+      summary: Login and issue access/refresh credentials
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+                totp: { type: string, pattern: "^\\d{6}$" }
+      responses:
+        "200": { description: Authenticated }
+        "401": { description: Invalid credentials or TOTP }
+  /auth/refresh:
+    post:
+      tags: [Authentication]
+      summary: Rotate refresh token
+      responses:
+        "200": { description: New access token }
+        "401": { description: Invalid or replayed refresh token }
+  /auth/logout:
+    post:
+      tags: [Authentication]
+      security: [{ bearerAuth: [] }]
+      responses:
+        "204": { description: Logged out }
+  /transactions:
+    get:
+      tags: [Transactions]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: query, name: page, schema: { type: integer, minimum: 1 } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100 } }
+        - { in: query, name: type, schema: { type: string, enum: [income, expense] } }
+        - { in: query, name: category, schema: { type: string } }
+      responses:
+        "200": { description: Paginated transactions }
+    post:
+      tags: [Transactions]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Transaction" }
+      responses:
+        "201": { description: Created }
+  /transactions/{id}:
+    parameters:
+      - { in: path, name: id, required: true, schema: { type: string, pattern: "^[a-fA-F0-9]{24}$" } }
+    patch:
+      tags: [Transactions]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Transaction" }
+      responses:
+        "200": { description: Updated }
+        "404": { description: Transaction not found }
+    delete:
+      tags: [Transactions]
+      security: [{ bearerAuth: [] }]
+      responses:
+        "204": { description: Deleted }
+        "404": { description: Transaction not found }
+  /budgets:
+    get:
+      tags: [Budgets]
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Budgets and burn rates }
+    post:
+      tags: [Budgets]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Budget" }
+      responses:
+        "201": { description: Created }
+  /goals:
+    get:
+      tags: [Goals]
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Goals and monthly projections }
+    post:
+      tags: [Goals]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Goal" }
+      responses:
+        "201": { description: Created }
+  /analytics/summary:
+    get:
+      tags: [Analytics]
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Monthly financial summary }
+  /analytics/cash-flow:
+    get:
+      tags: [Analytics]
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Monthly cash-flow aggregation }
+  /ai-coach/stream:
+    post:
+      tags: [AI Coach]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [prompt]
+              properties:
+                prompt: { type: string, maxLength: 500 }
+      responses:
+        "200":
+          description: Server-sent events stream
+          content:
+            text/event-stream:
+              schema: { type: string }
+  /learn/modules:
+    get:
+      tags: [Learning]
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Learning modules }
